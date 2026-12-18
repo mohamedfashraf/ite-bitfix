@@ -336,7 +336,64 @@ def cmd_repair(a):
     print("\nNext: itefix-cli refresh --ref <this file> --slots A   (type YES in capitals)")
 
 
+def guided():
+    """Double-click mode: find itefix backups, repair the newest damaged one, explain next step."""
+    import glob
+    import os
+    here = os.path.dirname(os.path.abspath(sys.executable if getattr(sys, "frozen", False) else __file__))
+    places = [os.getcwd(), here, os.path.expanduser("~"), os.path.join(os.path.expanduser("~"), "Downloads"),
+              os.path.join(os.path.expanduser("~"), "Desktop")]
+    seen, dumps = set(), []
+    for d in places:
+        for f in glob.glob(os.path.join(d, "*.bin")):
+            f = os.path.abspath(f)
+            if f not in seen and os.path.getsize(f) == DUMP_SIZE and not f.endswith("-repaired.bin"):
+                seen.add(f); dumps.append(f)
+    print("bitfix - ASUS keyboard 'ITE Upgrade Mode' leaked-bit repair\n")
+    if not dumps:
+        print("No keyboard dump found.\n\nFirst make one (nothing is written to the chip):\n"
+              "  1. Download itefix-cli.exe from https://github.com/TeaFaris/ite-upgrade-mode-fix/releases\n"
+              "  2. In an Admin PowerShell, in the same folder:  .\\itefix-cli.exe dump -o mykeyboard.bin\n"
+              "  3. Put mykeyboard.bin next to bitfix.exe and run bitfix.exe again.")
+        return
+    dumps.sort(key=os.path.getmtime, reverse=True)
+    print("Found:")
+    for f in dumps:
+        print("  ", f)
+    for f in dumps:
+        b = load(f)
+        try:
+            layout = detect_layout(b)
+        except SystemExit as e:
+            print(f"\n{f}: {e}"); continue
+        bad = [a for a in apps(b, layout) if not a.blank and not a.ok]
+        if not bad:
+            print(f"\n{os.path.basename(f)}: checksum OK, nothing to fix."); continue
+        print(f"\nRepairing {f}\n")
+        out = os.path.splitext(f)[0] + "-repaired.bin"
+        ns = argparse.Namespace(dump=f, ref=None, output=out)
+        try:
+            cmd_repair(ns)
+        except SystemExit as e:
+            print(e)
+            print("\nTip: download a reference dump of a related model (same bootloader) from\n"
+                  "https://github.com/TeaFaris/ite-upgrade-mode-fix/tree/main/firmware and run:\n"
+                  f'  bitfix.exe repair "{f}" --ref <reference.bin> -o repaired.bin')
+            return
+        print(f'\nWrite it (Admin PowerShell):\n  .\\itefix-cli.exe refresh --ref "{out}" --slots A\n'
+              "Type YES in capitals, then Shut down and power on.\n\n"
+              "If it fixed your keyboard, please star https://github.com/mohamedfashraf/ite-bitfix")
+        return
+
+
 def main():
+    if len(sys.argv) == 1:
+        try:
+            guided()
+        finally:
+            if getattr(sys, "frozen", False):
+                input("\nPress Enter to close...")
+        return
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sp = p.add_subparsers(dest="cmd", required=True)
     s = sp.add_parser("info", help="show firmware, bootloader and checksum state of a dump")

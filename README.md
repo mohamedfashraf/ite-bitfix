@@ -38,7 +38,14 @@ The good news: a leak only turns `0` into `1`, and the checksum tells you **exac
 
 ## How to fix it (Windows)
 
-You need an **external keyboard**, the **charger plugged in**, and [Python 3](https://www.python.org/downloads/). bitfix uses only the standard library.
+You need an **external keyboard** and the **charger plugged in**.
+
+### ⚡ Easiest way: `bitfix.exe` (no Python needed)
+1. Download **`bitfix.exe`** from [**Releases**](https://github.com/mohamedfashraf/ite-bitfix/releases/latest) and **`itefix-cli.exe`** from the [itefix releases](https://github.com/TeaFaris/ite-upgrade-mode-fix/releases). Put both in one folder.
+2. In an **Admin** PowerShell in that folder, back up your chip (read only): `.\itefix-cli.exe dump -o mykeyboard.bin`
+3. **Double-click `bitfix.exe`.** It finds your backup, repairs it, and shows the exact command to write it back (step 4 below).
+
+Prefer the command line, or not on Windows? Use `python bitfix.py ...` with [Python 3](https://www.python.org/downloads/) (standard library only) or `bitfix.exe ...`, as in the steps below.
 
 ### 1. Back up your chip (read only)
 Download **`itefix-cli.exe`** from the [itefix releases](https://github.com/TeaFaris/ite-upgrade-mode-fix/releases). Then, in an **Admin** PowerShell:
