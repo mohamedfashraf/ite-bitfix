@@ -1,0 +1,4 @@
+# Firmware dumps are personal / ASUS-owned: never commit them by accident
+*.bin
+*.zip
+__pycache__/
