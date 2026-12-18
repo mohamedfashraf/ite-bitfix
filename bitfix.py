@@ -22,6 +22,7 @@ from __future__ import annotations
 import argparse
 import hashlib
 import itertools
+import os
 import sys
 from dataclasses import dataclass
 
@@ -336,11 +337,127 @@ def cmd_repair(a):
     print("\nNext: itefix-cli refresh --ref <this file> --slots A   (type YES in capitals)")
 
 
+def app_dir() -> str:
+    import os
+    return os.path.dirname(os.path.abspath(sys.executable if getattr(sys, "frozen", False) else __file__))
+
+
+def find_itefix() -> str | None:
+    import os
+    import shutil
+    env = os.environ.get("BITFIX_ITEFIX")
+    if env:
+        return env
+    for d in (app_dir(), os.getcwd()):
+        for name in ("itefix-cli.exe", "itefix-cli"):
+            p = os.path.join(d, name)
+            if os.path.isfile(p):
+                return p
+    return shutil.which("itefix-cli") or shutil.which("itefix")
+
+
+def ensure_admin() -> bool:
+    """On Windows (packaged exe), relaunch elevated so itefix can open the device. True = keep going here."""
+    if os.name != "nt" or not getattr(sys, "frozen", False) or os.environ.get("BITFIX_NO_ELEVATE"):
+        return True
+    import ctypes
+    try:
+        if ctypes.windll.shell32.IsUserAnAdmin():
+            return True
+        rc = ctypes.windll.shell32.ShellExecuteW(None, "runas", sys.executable, "", app_dir(), 1)
+        if rc > 32:
+            return False          # the elevated copy takes over
+        print("Administrator rights were not granted; trying without them.\n")
+    except Exception:
+        pass
+    return True
+
+
+def step(n, total, text):
+    print(f"\n{'=' * 64}\n STEP {n}/{total}: {text}\n{'=' * 64}")
+
+
+def full_flow(itefix: str):
+    """Double-click mode with itefix-cli next to bitfix: check, back up, repair, write."""
+    import datetime
+    import os
+    import subprocess
+    T = 4
+    try:
+        sys.stdout.reconfigure(line_buffering=True)   # keep our text in order with itefix's output
+    except Exception:
+        pass
+    print("bitfix - repair an ASUS keyboard stuck in 'ITE Upgrade Mode' (048D:89DB)")
+    print(f"using itefix: {itefix}")
+    print("Keep the charger plugged in and the lid open. Use an external keyboard.")
+
+    step(1, T, "checking the keyboard controller (read only)")
+    r = subprocess.run([itefix, "status"])
+    if r.returncode == 0:
+        print("\nYour keyboard controller is working normally. Nothing to fix.")
+        return
+    if r.returncode != 3:
+        print("\nThe chip was not found in ITE Upgrade Mode, so there is nothing bitfix can do.\n"
+              "If your keyboard is dead anyway, make sure you run this on the laptop itself, then\n"
+              "open an issue: https://github.com/mohamedfashraf/ite-bitfix/issues")
+        return
+
+    step(2, T, "backing up your keyboard chip (read only)")
+    bdir = os.path.join(app_dir(), "backups")
+    os.makedirs(bdir, exist_ok=True)
+    ts = datetime.datetime.now().strftime("%Y%m%d-%H%M%S")
+    dump = os.path.join(bdir, f"keyboard-backup-{ts}.bin")
+    r = subprocess.run([itefix, "dump", "-o", dump])
+    if r.returncode != 0 or not os.path.isfile(dump) or os.path.getsize(dump) != DUMP_SIZE:
+        print("\nThe backup did not complete. Nothing was written. Try again; if it keeps failing,\n"
+              "open an issue with the text above.")
+        return
+    print(f"\nBackup saved: {dump}\nKeep it safe: it is a copy of your chip as it is now.")
+
+    step(3, T, "finding the leaked bit(s)")
+    repaired = os.path.join(bdir, f"keyboard-repaired-{ts}.bin")
+    try:
+        cmd_repair(argparse.Namespace(dump=dump, ref=None, output=repaired))
+    except SystemExit as e:
+        if str(e) and not str(e).startswith("\nNOT writing"):
+            print(e)
+        print("\nbitfix could not find a single safe fix on its own. Nothing was written.\n"
+              "Please open an issue and attach your backup (zip it first):\n"
+              f"   {dump}\n   https://github.com/mohamedfashraf/ite-bitfix/issues\n"
+              "With a reference dump of a related model it can often still be fixed:\n"
+              f'   bitfix.exe repair "{dump}" --ref <reference.bin> -o repaired.bin')
+        return
+
+    step(4, T, "writing the repaired firmware")
+    print("itefix will compare the chip with the repaired file and show what it will change.\n"
+          "It should report only the leaked bit(s) found above.\n"
+          "  -> If it does, type  YES  (capital letters) and press Enter.\n"
+          "  -> If it shows anything else, type  NO.\n")
+    r = subprocess.run([itefix, "refresh", "--ref", repaired, "--slots", "A"])
+    if r.returncode != 0:
+        print("\nNothing was written (cancelled or failed). Your backup is safe; you can run bitfix again.")
+        return
+    print("\n" + "=" * 64)
+    print(" DONE. Now: Start > Power > SHUT DOWN (not Restart),\n"
+          " wait 10 seconds and turn the laptop on. Your keyboard should work.")
+    print("=" * 64)
+    print("\nIf it fixed your keyboard, please star https://github.com/mohamedfashraf/ite-bitfix\n"
+          "so others with the same problem can find it. Thank you!")
+
+
 def guided():
-    """Double-click mode: find itefix backups, repair the newest damaged one, explain next step."""
+    itefix = find_itefix()
+    if itefix:
+        full_flow(itefix)
+    else:
+        guided_files()
+
+
+def guided_files():
+    """Double-click mode without itefix: repair the newest damaged dump found, explain next step."""
     import glob
     import os
-    here = os.path.dirname(os.path.abspath(sys.executable if getattr(sys, "frozen", False) else __file__))
+    here = app_dir()
     places = [os.getcwd(), here, os.path.expanduser("~"), os.path.join(os.path.expanduser("~"), "Downloads"),
               os.path.join(os.path.expanduser("~"), "Desktop")]
     seen, dumps = set(), []
@@ -388,11 +505,16 @@ def guided():
 
 def main():
     if len(sys.argv) == 1:
+        if not ensure_admin():
+            return
         try:
             guided()
         finally:
             if getattr(sys, "frozen", False):
-                input("\nPress Enter to close...")
+                try:
+                    input("\nPress Enter to close...")
+                except (EOFError, KeyboardInterrupt):
+                    pass
         return
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sp = p.add_subparsers(dest="cmd", required=True)

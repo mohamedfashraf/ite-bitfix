@@ -40,17 +40,28 @@ The good news: a leak only turns `0` into `1`, and the checksum tells you **exac
 
 You need an **external keyboard** and the **charger plugged in**.
 
-### ⚡ Easiest way: `bitfix.exe` (no Python needed)
-1. Download **`bitfix.exe`** from [**Releases**](https://github.com/mohamedfashraf/ite-bitfix/releases/latest) and **`itefix-cli.exe`** from the [itefix releases](https://github.com/TeaFaris/ite-upgrade-mode-fix/releases). Put both in one folder.
-2. Open PowerShell **in that folder**: in File Explorer, click the address bar, type `powershell`, and press Enter. Then back up your chip (read only):
-   ```powershell
-   .\itefix-cli.exe status
-   .\itefix-cli.exe dump -o mykeyboard.bin
-   ```
-   `status` should say *"stuck in ITE Upgrade Mode (048D:89DB)"*. If itefix can't open the device, close the window and use an **Admin** PowerShell instead: right-click Start → Terminal (Admin), then `cd` to the folder.
-3. **Double-click `bitfix.exe`.** It finds your backup, repairs it, and shows the exact command to write it back (step 4 below).
+### ⚡ Easy way: one zip, one double-click (Windows, no Python, no commands)
 
-Prefer the command line, or not on Windows? Use `python bitfix.py ...` with [Python 3](https://www.python.org/downloads/) (standard library only) or `bitfix.exe ...`, as in the steps below.
+**[⬇️ Download `bitfix-v1.1-windows.zip`](https://github.com/mohamedfashraf/ite-bitfix/releases/latest/download/bitfix-v1.1-windows.zip)**. It includes everything (bitfix + [itefix](https://github.com/TeaFaris/ite-upgrade-mode-fix) v0.6.0).
+
+1. **Extract** the zip to a folder. Don't run it from inside the zip.
+2. **Double-click `bitfix.exe`** and click **Yes** when Windows asks for permission.
+   *If you see "Windows protected your PC": click **More info → Run anyway**. The exe just isn't code-signed.*
+3. It does everything by itself and explains each step:
+   1. checks the keyboard chip *(read only)*
+   2. backs it up to a `backups` folder *(read only)*
+   3. finds the leaked bit(s)
+   4. shows what it will write and **asks you first**
+4. When it asks, check that itefix reports the same leaked bit(s) bitfix found (e.g. `1 leaked bit(s) at 0x16900`). Then type **`YES`** in **capital letters** and press Enter.
+5. When it says **DONE**: Start → Power → **Shut down** (not Restart), wait 10 seconds, and turn it on. ✅
+
+The zip includes a **`START HERE.txt`** with these steps and what to do if anything looks different.
+
+---
+
+### Manual way (any OS, or if you want to see each step)
+
+Use `python bitfix.py ...` with [Python 3](https://www.python.org/downloads/) (standard library only), or `bitfix.exe ...` from the zip, and [itefix](https://github.com/TeaFaris/ite-upgrade-mode-fix/releases).
 
 ### 1. Back up your chip (read only)
 Download **`itefix-cli.exe`** from the [itefix releases](https://github.com/TeaFaris/ite-upgrade-mode-fix/releases). Then, in an **Admin** PowerShell:
