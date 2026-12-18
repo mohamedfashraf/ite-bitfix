@@ -356,21 +356,19 @@ def find_itefix() -> str | None:
     return shutil.which("itefix-cli") or shutil.which("itefix")
 
 
-def ensure_admin() -> bool:
-    """On Windows (packaged exe), relaunch elevated so itefix can open the device. True = keep going here."""
-    if os.name != "nt" or not getattr(sys, "frozen", False) or os.environ.get("BITFIX_NO_ELEVATE"):
-        return True
-    import ctypes
-    try:
-        if ctypes.windll.shell32.IsUserAnAdmin():
-            return True
-        rc = ctypes.windll.shell32.ShellExecuteW(None, "runas", sys.executable, "", app_dir(), 1)
-        if rc > 32:
-            return False          # the elevated copy takes over
-        print("Administrator rights were not granted; trying without them.\n")
-    except Exception:
-        pass
-    return True
+class Tee:
+    """Mirror everything printed to bitfix-log.txt next to the exe, for bug reports."""
+    def __init__(self, stream, path):
+        self.stream, self.f = stream, open(path, "a", encoding="utf-8")
+
+    def write(self, s):
+        self.stream.write(s); self.f.write(s); self.f.flush()
+
+    def flush(self):
+        self.stream.flush(); self.f.flush()
+
+    def __getattr__(self, name):
+        return getattr(self.stream, name)
 
 
 def step(n, total, text):
@@ -393,6 +391,10 @@ def full_flow(itefix: str):
 
     step(1, T, "checking the keyboard controller (read only)")
     r = subprocess.run([itefix, "status"])
+    print(f"(itefix status exit code {r.returncode})")
+    if r.returncode not in (0, 3) and os.name == "nt":
+        print("\nIf itefix could not open the keyboard chip, close this window, right-click\n"
+              "bitfix.exe and choose 'Run as administrator'.")
     if r.returncode == 0:
         print("\nYour keyboard controller is working normally. Nothing to fix.")
         return
@@ -505,10 +507,24 @@ def guided_files():
 
 def main():
     if len(sys.argv) == 1:
-        if not ensure_admin():
-            return
+        try:
+            log = os.path.join(app_dir(), "bitfix-log.txt")
+            sys.stdout = Tee(sys.stdout, log)
+            sys.stderr = Tee(sys.stderr, log)
+            import datetime
+            print(f"--- bitfix {datetime.datetime.now():%Y-%m-%d %H:%M:%S} ---")
+        except Exception:
+            pass
         try:
             guided()
+        except SystemExit as e:
+            if e.code not in (None, 0):
+                print(e.code)
+        except BaseException:
+            import traceback
+            traceback.print_exc()
+            print("\nSomething went wrong. Please open an issue with the text above:\n"
+                  "https://github.com/mohamedfashraf/ite-bitfix/issues")
         finally:
             if getattr(sys, "frozen", False):
                 try:

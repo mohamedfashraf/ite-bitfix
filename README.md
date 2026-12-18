@@ -45,8 +45,9 @@ You need an **external keyboard** and the **charger plugged in**.
 **[⬇️ Download `bitfix-v1.1-windows.zip`](https://github.com/mohamedfashraf/ite-bitfix/releases/latest/download/bitfix-v1.1-windows.zip)**. It includes everything (bitfix + [itefix](https://github.com/TeaFaris/ite-upgrade-mode-fix) v0.6.0).
 
 1. **Extract** the zip to a folder. Don't run it from inside the zip.
-2. **Double-click `bitfix.exe`** and click **Yes** when Windows asks for permission.
+2. **Double-click `bitfix.exe`.**
    *If you see "Windows protected your PC": click **More info → Run anyway**. The exe just isn't code-signed.*
+   *If it says itefix can't open the chip: right-click `bitfix.exe` → **Run as administrator**.*
 3. It does everything by itself and explains each step:
    1. checks the keyboard chip *(read only)*
    2. backs it up to a `backups` folder *(read only)*
